@@ -418,8 +418,10 @@ final class LiveTests: RelayTestCase {
         let channel = try await ClientConnection.open(port: try XCTUnwrap(url.port)) { heard.yield($0) }
         try await channel.writeAndFlush(ByteBuffer(string: "GET /nothing HTTP/1.1\r\nhost: x\r\n\r\n"))
         var all = texts.makeAsyncIterator()
-        let first = await all.next()
-        XCTAssertEqual(first?.hasPrefix("HTTP/1.1 404"), true)
+        // An answer can come in parts.
+        var first = ""
+        while !first.contains("There is nothing here.\"}"), let part = await all.next() { first += part }
+        XCTAssertTrue(first.hasPrefix("HTTP/1.1 404"), first)
         try await channel.writeAndFlush(ByteBuffer(string: upgrade(url.path, ticket.ticket)))
         let second = await all.next()
         XCTAssertEqual(second?.hasPrefix("HTTP/1.1 101"), true, second ?? "")
