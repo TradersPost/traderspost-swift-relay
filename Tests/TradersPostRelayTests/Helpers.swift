@@ -314,6 +314,6 @@ class RelayTestCase: XCTestCase {
         await withTaskGroup(of: Void.self) { group in
             for app in apps { group.addTask { await app.stop() } }
         }
-        for fake in fakes { fake.stop() }
+        for fake in fakes { await fake.stop() }
     }
 }

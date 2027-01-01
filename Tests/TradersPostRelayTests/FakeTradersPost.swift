@@ -4,6 +4,7 @@ import Hummingbird
 import Logging
 import NIOConcurrencyHelpers
 import NIOCore
+import ServiceLifecycle
 import TradersPost
 
 @testable import TradersPostRelay
@@ -63,6 +64,7 @@ final class FakeTradersPost: Sendable {
 
     let state = NIOLockedValueBox(State())
     let port: Int
+    private let group: ServiceGroup
     private let running: Task<Void, any Error>
 
     var address: String { "http://127.0.0.1:\(port)" }
@@ -85,12 +87,15 @@ final class FakeTradersPost: Sendable {
                 ])),
             configuration: .init(address: .hostname("127.0.0.1", port: 0)),
             onServerRunning: { ready.yield($0.localAddress?.port ?? 0) }, logger: quiet)
-        running = Task { try await server.run() }
+        let group = ServiceGroup(services: [server], logger: quiet)
+        self.group = group
+        running = Task { try await group.run() }
         port = await ports.first { _ in true } ?? 0
         front.withLockedValue { $0 = self }
     }
 
-    func stop() { running.cancel() }
+    /// In order. SwiftNIO crashes when a server is cut off while a connection comes in.
+    func stop() async { await group.triggerGracefulShutdown() }
 
     func set(_ change: (inout State) -> Void) { state.withLockedValue { change(&$0) } }
     func to(_ path: String) -> [Call] { state.withLockedValue { $0.calls.filter { $0.path == path } } }
